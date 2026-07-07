@@ -20,6 +20,7 @@ local T               = require("ffi/util").template
 
 local Data     = require("plugins/inkfire.koplugin/data")
 local Transfer = require("plugins/inkfire.koplugin/transfer")
+local Updater  = require("plugins/inkfire.koplugin/updater")
 
 -- Heavier screens load on first use (require() caches them after that).
 local function loadHearth()  return require("plugins/inkfire.koplugin/home")    end
@@ -68,6 +69,11 @@ end
 function InkFire:onInkFireHome()
     self:showHome()
     return true
+end
+
+-- Wake from sleep: quiet daily update check when WiFi is already up.
+function InkFire:onResume()
+    pcall(Updater.maybeCheckOnWake)
 end
 
 -- ── Navigation ────────────────────────────────────────────────────────────────
@@ -192,6 +198,51 @@ function InkFire:showSettings()
                 callback = function()
                     UIManager:close(dialog)
                     self:editGoal()
+                end,
+            }},
+            {{
+                text = G_reader_settings:nilOrTrue("inkfire_lib_labels")
+                    and _("Library labels: on") or _("Library labels: off"),
+                callback = function()
+                    local cur = G_reader_settings:nilOrTrue("inkfire_lib_labels")
+                    G_reader_settings:saveSetting("inkfire_lib_labels", not cur)
+                    UIManager:close(dialog)
+                    self:showSettings()
+                end,
+            }},
+            {{
+                text = T(_("Library columns: %1"),
+                    tonumber(G_reader_settings:readSetting("inkfire_lib_cols")) or 3),
+                callback = function()
+                    local cur = tonumber(G_reader_settings:readSetting("inkfire_lib_cols")) or 3
+                    local nxt = cur >= 5 and 2 or cur + 1
+                    G_reader_settings:saveSetting("inkfire_lib_cols", nxt)
+                    UIManager:close(dialog)
+                    self:showSettings()
+                end,
+            }},
+            {{
+                text = _("Check for updates"),
+                callback = function()
+                    UIManager:close(dialog)
+                    local NetworkMgr = require("ui/network/manager")
+                    if NetworkMgr:isOnline() then
+                        Updater.checkInteractive()
+                    else
+                        NetworkMgr:beforeWifiAction(function()
+                            Updater.checkInteractive()
+                        end)
+                    end
+                end,
+            }},
+            {{
+                text = G_reader_settings:isTrue("inkfire_update_on_wake")
+                    and _("Update check on wake: on") or _("Update check on wake: off"),
+                callback = function()
+                    local cur = G_reader_settings:isTrue("inkfire_update_on_wake")
+                    G_reader_settings:saveSetting("inkfire_update_on_wake", not cur)
+                    UIManager:close(dialog)
+                    self:showSettings()
                 end,
             }},
             {{
